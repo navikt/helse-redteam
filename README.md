@@ -1,15 +1,20 @@
 # Red team
 
-Applikasjonen red team holder styr på red team-ordningen i Team SAS og sørger for at 
-mennesker som enten er i rotasjonen eller er brukere av red team er godt opplyst om hvem som er på vakt når.
+Holder styr på red team-ordningen i Team SAS, slik at både de som er i rotasjonen og de som trenger red team, vet hvem som er på vakt hvilken dag.
 
-#### Inkluderer
-- [x] Oversikt og overstyring av red team på https://sykepenger-red-team.ansatt.nav.no og https://sykepenger-red-team.intern.nav.no (se [frontend/](frontend/README.md)).
-- [x] Persistens av overstyring av red team
-- [x] Notifikasjoner på Slack
-- [x] Oppdatering av grupper på Slack
+## Hva appen gjør
 
-### Persistens
+- **Kalender:** Regner ut hvem som har red team hver arbeidsdag, ut fra teamene og medlemmene. Helger og helligdager hoppes over.
+- **Overstyring:** På https://sykepenger-red-team.ansatt.nav.no og https://sykepenger-red-team.intern.nav.no kan du se og overstyre hvem som har red team (se [frontend/](frontend/README.md)).
+- **Slack:** Poster dagens red team i kanalen til teamet hver morgen og oppdaterer Slack-gruppa for red team. Endres red team for samme dag, poster appen på nytt.
+
+## Integrasjoner
+
+- **Leser** teamene og medlemmene fra en ConfigMap.
+- **Lagrer** overstyringene i en GCP-bøtte.
+- **Sender** meldinger og oppdaterer brukergruppa i Slack.
+
+## Persistens
 
 I lang tid har overstyringer av hvem som er på red team på en gitt dag forsvunnet hver gang applikasjonen restartes, f.eks ved oppdatering av kode. For å bøte på dette har vi implementert en enkel form for persistens.
 
@@ -40,4 +45,4 @@ Vi mister alt vi tror vi vet om red-team, om vi endrer på team-samensetning, da
 Spørsmål knyttet til koden eller prosjektet kan stilles som issues her på GitHub.
 
 #### For NAV-ansatte
-Interne henvendelser kan sendes via Slack i kanalen [#team-sas-værsågod](https://nav-it.slack.com/archives/C019637N90X).
+Interne henvendelser kan sendes via Slack i kanalen [#sykepenger-værsågod](https://nav-it.slack.com/archives/C019637N90X).
