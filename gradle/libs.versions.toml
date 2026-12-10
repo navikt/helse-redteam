@@ -1,6 +1,6 @@
 [versions]
 slackApi = "1.56.0"
-sykepengerGradlePlugins = "20261129.0010"
+sykepengerGradlePlugins = "20261209.1504"
 
 [libraries]
 ktor-client-cio = { module = "io.ktor:ktor-client-cio" }
@@ -23,7 +23,7 @@ slack-api-model-kotlinExtension = { module = "com.slack.api:slack-api-model-kotl
 
 google-cloud-storage = "com.google.cloud:google-cloud-storage:2.79.0"
 
-mockk = "io.mockk:mockk:1.14.12"
+mockk = "io.mockk:mockk:1.14.13"
 
 [bundles]
 ktor-client = [

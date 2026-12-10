@@ -32,7 +32,7 @@ permissions:
 jobs:
   bygg-og-test:
     name: Bygg og test
-    uses: navikt/sykepenger-github-workflows/.github/workflows/bygg-og-test-med-gradle.yml@b34afa2e28c72e92d6c3ef2f9607f982b0a8283f # v1.0.14
+    uses: navikt/sykepenger-github-workflows/.github/workflows/bygg-og-test-med-gradle.yml@47784a8baa4d31b365ea698ed331078136b80818 # v1.0.16
     permissions:
       contents: read
 
@@ -85,7 +85,7 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       - name: Generer SBOM, attester og signer
-        uses: nais/attest-sign@7e00e8439c266ec6d28b7f429d607e35e20acf6f # v2.1.7
+        uses: nais/attest-sign@bd2c77d4b9823efbb63458e643ea4d5acab15734 # v2.1.9
         with:
           image_ref: ${{ steps.jib.outputs.ref }}
 
@@ -104,7 +104,7 @@ jobs:
   deploy-prod:
     name: Deploy til prod
     needs: bygg-image
-    uses: navikt/sykepenger-github-workflows/.github/workflows/deploy-v2.yml@b34afa2e28c72e92d6c3ef2f9607f982b0a8283f # v1.0.14
+    uses: navikt/sykepenger-github-workflows/.github/workflows/deploy-v2.yml@47784a8baa4d31b365ea698ed331078136b80818 # v1.0.16
     with:
       manifest: .nais/red-team.yaml
       environment: prod-gcp
