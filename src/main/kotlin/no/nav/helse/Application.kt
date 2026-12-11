@@ -70,6 +70,7 @@ suspend fun start() {
             redTeam,
             Innmeldingsoversikt(SlackInnmeldinger(slackToken, INNMELDINGSKANAL), INNMELDINGER_FRA),
         )
+    slackUpdater.postInnmeldingsoversiktVedOppstart()
     val mediator = RedteamMediator(slackUpdater, redTeam, bøtte)
     val ktorServer = ktor(mediator)
     try {

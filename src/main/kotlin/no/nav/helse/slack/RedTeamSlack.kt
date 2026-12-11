@@ -17,6 +17,8 @@ interface RedTeamSlack {
         tekst: String,
     )
 
+    fun postMelding(tekst: String)
+
     fun postRedTeamOverride(team: Workday)
 
     fun tullOgFjas()
@@ -67,6 +69,20 @@ class RedTeamSlackClient(
                 it
                     .channel(slackChannel)
                     .threadTs(tråd)
+                    .text(tekst)
+                    .unfurlLinks(false)
+                    .unfurlMedia(false)
+            }
+        if (!response.isOk) {
+            throw RuntimeException("Error occured when posting to slack: ${response.error}")
+        }
+    }
+
+    override fun postMelding(tekst: String) {
+        val response =
+            client.methods(token).chatPostMessage {
+                it
+                    .channel(slackChannel)
                     .text(tekst)
                     .unfurlLinks(false)
                     .unfurlMedia(false)
