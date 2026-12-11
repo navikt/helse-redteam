@@ -67,16 +67,6 @@ class SlackUpdater(
         }
     }
 
-    // Midlertidig, for å teste oversikten mot Slack etter deploy. Fjernes etter første test.
-    fun postInnmeldingsoversiktVedOppstart() {
-        try {
-            slackClient.postMelding(":test_tube: Test av oversikten over innmeldinger\n\n" + innmeldingsoversikt.lag(clock.instant()))
-            logger.info("Oversikten over innmeldinger er postet ved oppstart")
-        } catch (e: Exception) {
-            logger.error("Klarte ikke å poste oversikten over innmeldinger ved oppstart", e)
-        }
-    }
-
     private fun skalPoste(redTeamForDay: Day): Boolean {
         if (lastPosted >= today) {
             logger.info("Poster ikke, forrige gang: $lastPosted")

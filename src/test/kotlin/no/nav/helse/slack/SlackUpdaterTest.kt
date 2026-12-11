@@ -181,8 +181,6 @@ private class FakeRedTeamSlack : RedTeamSlack {
         svarITråd += tråd to tekst
     }
 
-    override fun postMelding(tekst: String) {}
-
     override fun postRedTeamOverride(team: Workday) {}
 
     override fun tullOgFjas() {}
