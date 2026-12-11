@@ -10,6 +10,7 @@ import java.util.*
 class RedTeamSlack(
     private val token: String,
     private val slackChannel: String,
+    private val tullekanal: String,
     private val userGroup: String,
 ) {
     private val client: Slack get() = Slack.getInstance()
@@ -64,7 +65,7 @@ class RedTeamSlack(
         val response =
             client.methods(token).chatPostMessage {
                 it
-                    .channel(slackChannel)
+                    .channel(tullekanal)
                     .text(fjas)
             }
         if (!response.isOk) {

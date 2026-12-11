@@ -39,6 +39,7 @@ import java.time.LocalDateTime
 import kotlin.time.Duration.Companion.minutes
 
 private const val SLACK_CHANNEL = "team-sas"
+private const val TULLEKANAL = "team-sas-sosialt"
 private const val SLACK_USER_GROUP = "S010U3KQ8LQ"
 
 internal val mapper =
@@ -59,7 +60,7 @@ suspend fun start() {
         RedteamMediator(
             SlackUpdater(
                 Clock.systemDefaultZone(),
-                RedTeamSlack(slackToken, SLACK_CHANNEL, SLACK_USER_GROUP),
+                RedTeamSlack(slackToken, SLACK_CHANNEL, TULLEKANAL, SLACK_USER_GROUP),
                 redTeam,
             ),
             redTeam,
