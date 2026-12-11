@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, BodyShort, Button, Heading, Page, Table, UNSAFE_Combobox, VStack } from '@navikt/ds-react'
+import { Alert, BodyShort, Box, Button, Detail, HStack, Heading, Page, Table, UNSAFE_Combobox, VStack } from '@navikt/ds-react'
 import { hentRedTeam, lagreOverstyringer } from './api'
 import type { Day, DayTeam, Overstyring, RedTeamCalendar } from './types'
 
 const helgeemojis = ['🏖️', '🏄', '🥏', '⚽️', '🛌', '🍹', '🌞', '💃', '🎤']
 
-function helgetekst(dato: string): string {
-    const emoji = helgeemojis[Number(dato.replaceAll('-', '')) % helgeemojis.length]
-    return `${emoji} Ikke red team-dag ${emoji}`
+function helgetekst(fra: string, til: string): string {
+    const emoji = helgeemojis[Number(fra.replaceAll('-', '')) % helgeemojis.length]
+    return `${emoji} Ikke red team-${fra === til ? 'dag' : 'dager'} ${emoji}`
+}
+
+type Rad = { type: 'dag'; day: Day; dagIndeks: number } | { type: 'fri'; fra: string; til: string }
+
+// Helger og helligdager som følger etter hverandre, slås sammen til én lav rad.
+function lagRader(days: Day[]): Rad[] {
+    return days.reduce<Rad[]>((rader, day, dagIndeks) => {
+        const forrige = rader.at(-1)
+        if (day.teams) return [...rader, { type: 'dag', day, dagIndeks }]
+        if (forrige?.type === 'fri') return [...rader.slice(0, -1), { ...forrige, til: day.date }]
+        return [...rader, { type: 'fri', fra: day.date, til: day.date }]
+    }, [])
+}
+
+function sammeMedlemmer(a: string[], b: string[]): boolean {
+    return a.length === b.length && a.every((it) => b.includes(it))
 }
 
 // Hvis man går inn på siden på en lørdag eller søndag, mangler den første dagen teams.
@@ -18,6 +34,10 @@ function finnTeamnavn(days: Day[]): string[] {
 function nesteRedTeamDag(days: Day[], dagIndeks: number): Day | undefined {
     return days.slice(dagIndeks + 1).find((day) => day.teams !== undefined)
 }
+
+const lavRad = { paddingBlock: 'var(--ax-space-2)' }
+const endretCelle = { backgroundColor: 'var(--ax-bg-warning-soft)' }
+const lagrelinje = { position: 'sticky', bottom: 0, zIndex: 1 } as const
 
 function App() {
     const [kalender, setKalender] = useState<RedTeamCalendar | null>(null)
@@ -43,6 +63,21 @@ function App() {
     function valgteMedlemmer(date: string, dayTeam: DayTeam): string[] {
         const overstyring = overstyringer.find((it) => it.date === date && it.team === dayTeam.team)
         return overstyring?.redteamMembers ?? dayTeam.redteamMembers.map((member) => member.name)
+    }
+
+    function opprinneligeMedlemmer(overstyring: Overstyring): string[] {
+        const dayTeam = kalender?.days
+            .find((day) => day.date === overstyring.date)
+            ?.teams?.find((it) => it.team === overstyring.team)
+        return dayTeam?.redteamMembers.map((member) => member.name) ?? []
+    }
+
+    const endringer = overstyringer.filter(
+        (it) => !sammeMedlemmer(it.redteamMembers, opprinneligeMedlemmer(it)),
+    )
+
+    function erEndret(date: string, dayTeam: DayTeam): boolean {
+        return endringer.some((it) => it.date === date && it.team === dayTeam.team)
     }
 
     function velg(date: string, dayTeam: DayTeam, medlem: string, erValgt: boolean) {
@@ -75,7 +110,7 @@ function App() {
     async function lagre() {
         setLagrer(true)
         try {
-            await lagreOverstyringer(overstyringer)
+            await lagreOverstyringer(endringer)
             setOverstyringer([])
             await oppdater()
         } catch (err) {
@@ -110,57 +145,94 @@ function App() {
                                 </Table.Row>
                             </Table.Header>
                             <Table.Body>
-                                {kalender.days.map((day, dagIndeks) => (
-                                    <Table.Row key={day.date}>
-                                        <Table.HeaderCell scope="row">{day.date}</Table.HeaderCell>
-                                        {day.teams ? (
-                                            day.teams.map((dayTeam) => (
-                                                <Table.DataCell key={dayTeam.team}>
-                                                    <UNSAFE_Combobox
-                                                        label={`Red team for ${dayTeam.team} ${day.date}`}
-                                                        hideLabel
-                                                        size="small"
-                                                        isMultiSelect
-                                                        options={
-                                                            kalender.teams
-                                                                .find((team) => team.name === dayTeam.team)
-                                                                ?.members.map((member) => member.name) ?? []
-                                                        }
-                                                        selectedOptions={valgteMedlemmer(day.date, dayTeam)}
-                                                        onToggleSelected={(medlem, erValgt) =>
-                                                            velg(day.date, dayTeam, medlem, erValgt)
-                                                        }
-                                                    />
-                                                </Table.DataCell>
-                                            ))
-                                        ) : (
-                                            <Table.DataCell colSpan={teamnavn.length} align="center">
-                                                {helgetekst(day.date)}
+                                {lagRader(kalender.days).map((rad) =>
+                                    rad.type === 'fri' ? (
+                                        <Table.Row key={rad.fra} shadeOnHover={false}>
+                                            <Table.HeaderCell scope="row" textSize="small" style={lavRad}>
+                                                {rad.fra === rad.til ? rad.fra : `${rad.fra} – ${rad.til}`}
+                                            </Table.HeaderCell>
+                                            <Table.DataCell
+                                                colSpan={teamnavn.length + 1}
+                                                align="center"
+                                                textSize="small"
+                                                style={lavRad}
+                                            >
+                                                {helgetekst(rad.fra, rad.til)}
                                             </Table.DataCell>
-                                        )}
-                                        <Table.DataCell>
-                                            {day.teams && nesteRedTeamDag(kalender.days, dagIndeks) && (
-                                                <Button
-                                                    variant="tertiary"
-                                                    size="small"
-                                                    aria-label={`Kopier til neste dag fra ${day.date}`}
-                                                    onClick={() => kopierTilNesteDag(dagIndeks)}
-                                                >
-                                                    Kopier til neste dag
-                                                </Button>
-                                            )}
-                                        </Table.DataCell>
-                                    </Table.Row>
-                                ))}
+                                        </Table.Row>
+                                    ) : (
+                                        <Table.Row key={rad.day.date}>
+                                            <Table.HeaderCell scope="row">{rad.day.date}</Table.HeaderCell>
+                                            {rad.day.teams?.map((dayTeam) => {
+                                                const endret = erEndret(rad.day.date, dayTeam)
+                                                return (
+                                                    <Table.DataCell
+                                                        key={dayTeam.team}
+                                                        style={endret ? endretCelle : undefined}
+                                                    >
+                                                        <VStack gap="space-1">
+                                                            <UNSAFE_Combobox
+                                                                label={`Red team for ${dayTeam.team} ${rad.day.date}${endret ? ', ikke lagret' : ''}`}
+                                                                hideLabel
+                                                                size="small"
+                                                                isMultiSelect
+                                                                options={
+                                                                    kalender.teams
+                                                                        .find((team) => team.name === dayTeam.team)
+                                                                        ?.members.map((member) => member.name) ?? []
+                                                                }
+                                                                selectedOptions={valgteMedlemmer(rad.day.date, dayTeam)}
+                                                                onToggleSelected={(medlem, erValgt) =>
+                                                                    velg(rad.day.date, dayTeam, medlem, erValgt)
+                                                                }
+                                                            />
+                                                            {endret && <Detail aria-hidden>Ikke lagret</Detail>}
+                                                        </VStack>
+                                                    </Table.DataCell>
+                                                )
+                                            })}
+                                            <Table.DataCell>
+                                                {nesteRedTeamDag(kalender.days, rad.dagIndeks) && (
+                                                    <Button
+                                                        variant="tertiary"
+                                                        size="small"
+                                                        aria-label={`Kopier til neste dag fra ${rad.day.date}`}
+                                                        onClick={() => kopierTilNesteDag(rad.dagIndeks)}
+                                                    >
+                                                        Kopier til neste dag
+                                                    </Button>
+                                                )}
+                                            </Table.DataCell>
+                                        </Table.Row>
+                                    ),
+                                )}
                             </Table.Body>
                         </Table>
                     )}
-                    {overstyringer.length !== 0 && (
-                        <div>
-                            <Button onClick={() => void lagre()} loading={lagrer}>
-                                Oppdater red team
-                            </Button>
-                        </div>
+                    {endringer.length !== 0 && (
+                        <Box
+                            role="region"
+                            aria-label="Endringer som ikke er lagret"
+                            background="raised"
+                            borderColor="neutral-subtle"
+                            borderWidth="1 0 0 0"
+                            paddingBlock="space-4"
+                            style={lagrelinje}
+                        >
+                            <HStack gap="space-4" align="center">
+                                <BodyShort weight="semibold">
+                                    {endringer.length === 1
+                                        ? '1 endring er ikke lagret'
+                                        : `${endringer.length} endringer er ikke lagret`}
+                                </BodyShort>
+                                <Button onClick={() => void lagre()} loading={lagrer}>
+                                    Lagre
+                                </Button>
+                                <Button variant="secondary" onClick={() => setOverstyringer([])} disabled={lagrer}>
+                                    Forkast
+                                </Button>
+                            </HStack>
+                        </Box>
                     )}
                 </VStack>
             </Page.Block>
