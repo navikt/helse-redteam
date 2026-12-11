@@ -2,20 +2,44 @@ package no.nav.helse.slack
 
 import com.slack.api.Slack
 import no.nav.helse.model.Workday
+import no.nav.helse.slack.RedTeamSlack.Companion.toPostText
 import no.nav.helse.teamDataFromFile
 import java.time.format.DateTimeFormatterBuilder
 import java.time.temporal.ChronoField
 import java.util.*
 
-class RedTeamSlack(
+interface RedTeamSlack {
+    /** @return ts til meldingen, slik at det kan svares i tråden */
+    fun postRedTeam(team: Workday): String
+
+    fun postSvarITråd(
+        tråd: String,
+        tekst: String,
+    )
+
+    fun postRedTeamOverride(team: Workday)
+
+    fun tullOgFjas()
+
+    fun updateRedTeamGroup(team: Workday)
+
+    companion object {
+        fun Workday.toPostText() =
+            teams.joinToString("") { team ->
+                " - ${team.redteamMembers.joinToString { "<@${it.slackId}>" }} (${team.team})\n"
+            }
+    }
+}
+
+class RedTeamSlackClient(
     private val token: String,
     private val slackChannel: String,
     private val tullekanal: String,
     private val userGroup: String,
-) {
+) : RedTeamSlack {
     private val client: Slack get() = Slack.getInstance()
 
-    fun postRedTeam(team: Workday) {
+    override fun postRedTeam(team: Workday): String {
         val dateString = team.date.format(formatter)
         val response =
             client.methods(token).chatPostMessage {
@@ -31,9 +55,28 @@ class RedTeamSlack(
         if (!response.isOk) {
             throw RuntimeException("Error occured when posting to slack: ${response.errors}")
         }
+        return response.ts
     }
 
-    fun postRedTeamOverride(team: Workday) {
+    override fun postSvarITråd(
+        tråd: String,
+        tekst: String,
+    ) {
+        val response =
+            client.methods(token).chatPostMessage {
+                it
+                    .channel(slackChannel)
+                    .threadTs(tråd)
+                    .text(tekst)
+                    .unfurlLinks(false)
+                    .unfurlMedia(false)
+            }
+        if (!response.isOk) {
+            throw RuntimeException("Error occured when posting to slack: ${response.error}")
+        }
+    }
+
+    override fun postRedTeamOverride(team: Workday) {
         val dateString = team.date.format(formatter)
         val response =
             client.methods(token).chatPostMessage {
@@ -51,7 +94,7 @@ class RedTeamSlack(
         }
     }
 
-    fun tullOgFjas() {
+    override fun tullOgFjas() {
         val kandidater =
             tulleFolk.keys
                 .toList()
@@ -73,7 +116,7 @@ class RedTeamSlack(
         }
     }
 
-    fun updateRedTeamGroup(team: Workday) {
+    override fun updateRedTeamGroup(team: Workday) {
         val slackIDs = team.teams.flatMap { it.redteamMembers }.map { it.slackId }
         val response = client.methods(token).usergroupsUsersUpdate { it.usergroup(userGroup).users(slackIDs) }
         if (!response.isOk) {
@@ -81,13 +124,8 @@ class RedTeamSlack(
         }
     }
 
-    companion object {
-        fun Workday.toPostText() =
-            teams.joinToString("") { team ->
-                " - ${team.redteamMembers.joinToString { "<@${it.slackId}>" }} (${team.team})\n"
-            }
-
-        private val formatter =
+    private companion object {
+        val formatter =
             DateTimeFormatterBuilder()
                 .appendText(ChronoField.DAY_OF_MONTH)
                 .appendLiteral(". ")

@@ -22,10 +22,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import no.nav.helse.innmeldinger.Innmeldingsoversikt
+import no.nav.helse.innmeldinger.SlackInnmeldinger
 import no.nav.helse.model.Overstyring
 import no.nav.helse.model.RedTeam
 import no.nav.helse.model.Teams
-import no.nav.helse.slack.RedTeamSlack
+import no.nav.helse.slack.RedTeamSlackClient
 import no.nav.helse.slack.SlackUpdater
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
@@ -36,11 +38,16 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDate.now
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
 
 private const val SLACK_CHANNEL = "team-sas"
 private const val TULLEKANAL = "team-sas-sosialt"
 private const val SLACK_USER_GROUP = "S010U3KQ8LQ"
+
+// #helseytelser-saksbehandler
+private const val INNMELDINGSKANAL = "C014X6VBFPV"
+private val INNMELDINGER_FRA: LocalDate = LocalDate.of(2026, 11, 23)
 
 internal val mapper =
     jacksonMapperBuilder()
@@ -56,16 +63,14 @@ suspend fun start() {
     val bøtte = GCPBøtte()
     val redTeam = setUpRedTeam()
     redTeam.byttUtDagbestemmelserFraFastlager(bøtte.hentOverstyringer())
-    val mediator =
-        RedteamMediator(
-            SlackUpdater(
-                Clock.systemDefaultZone(),
-                RedTeamSlack(slackToken, SLACK_CHANNEL, TULLEKANAL, SLACK_USER_GROUP),
-                redTeam,
-            ),
+    val slackUpdater =
+        SlackUpdater(
+            Clock.system(ZoneId.of("Europe/Oslo")),
+            RedTeamSlackClient(slackToken, SLACK_CHANNEL, TULLEKANAL, SLACK_USER_GROUP),
             redTeam,
-            bøtte,
+            Innmeldingsoversikt(SlackInnmeldinger(slackToken, INNMELDINGSKANAL), INNMELDINGER_FRA),
         )
+    val mediator = RedteamMediator(slackUpdater, redTeam, bøtte)
     val ktorServer = ktor(mediator)
     try {
         coroutineScope {

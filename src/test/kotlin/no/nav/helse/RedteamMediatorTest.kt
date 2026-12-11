@@ -15,7 +15,7 @@ internal class RedteamMediatorTest : AbstractRedTeamTest() {
 
         val mediator =
             RedteamMediator(
-                slackUpdater = SlackUpdater(testklokke(START_DATE), slackClient, redTeam()),
+                slackUpdater = SlackUpdater(testklokke(START_DATE), slackClient, redTeam(), lagInnmeldingsoversikt()),
                 redTeam = redTeam(),
             )
         mediator.override(listOf(Overstyring(START_DATE, "Utvikling", listOf("Sondre"))))
@@ -29,7 +29,7 @@ internal class RedteamMediatorTest : AbstractRedTeamTest() {
 
         val mediator =
             RedteamMediator(
-                slackUpdater = SlackUpdater(testklokke(START_DATE), slackClient, redTeam()),
+                slackUpdater = SlackUpdater(testklokke(START_DATE), slackClient, redTeam(), lagInnmeldingsoversikt()),
                 redTeam = redTeam(),
             )
         mediator.override(listOf(Overstyring(START_DATE.plusDays(1), "Utvikling", listOf("Sondre"))))

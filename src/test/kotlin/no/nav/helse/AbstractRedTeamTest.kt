@@ -1,5 +1,8 @@
 package no.nav.helse
 
+import no.nav.helse.innmeldinger.Innmelding
+import no.nav.helse.innmeldinger.Innmeldingskilde
+import no.nav.helse.innmeldinger.Innmeldingsoversikt
 import no.nav.helse.model.MemberDto
 import no.nav.helse.model.RedTeam
 import no.nav.helse.model.TeamDto
@@ -26,6 +29,22 @@ open class AbstractRedTeamTest {
                 )
             },
         )
+
+    internal fun lagInnmeldingsoversikt(kilde: Innmeldingskilde = FakeInnmeldingskilde()) = Innmeldingsoversikt(kilde, START_DATE)
+
+    internal class FakeInnmeldingskilde(
+        private val innmeldinger: List<Innmelding> = emptyList(),
+        private val feil: Exception? = null,
+    ) : Innmeldingskilde {
+        override fun hentInnmeldinger(fra: Instant): List<Innmelding> {
+            if (feil != null) throw feil
+            return innmeldinger
+        }
+
+        override fun permalenke(innmelding: Innmelding) = "https://slack.test/p${innmelding.ts}"
+
+        override fun navn(brukerId: String) = brukerId
+    }
 
     private fun genTeam(vararg names: String) = names.map { MemberDto(it, "slackid-$it") }
 

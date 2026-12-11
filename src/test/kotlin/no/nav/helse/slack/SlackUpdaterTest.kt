@@ -14,9 +14,9 @@ import kotlin.test.assertEquals
 internal class SlackUpdaterTest : AbstractRedTeamTest() {
     @Test
     fun `updates user group and post message on slack in the morning on a workday`() {
-        val slackClient = mockk<RedTeamSlack>(relaxUnitFun = true)
+        val slackClient = mockk<RedTeamSlack>(relaxed = true)
         val testklokke = MutableClock(tidspunkt(8, 26))
-        val updater = SlackUpdater(testklokke, slackClient, redTeam())
+        val updater = SlackUpdater(testklokke, slackClient, redTeam(), lagInnmeldingsoversikt())
         testklokke += Duration.ofDays(1)
 
         // Sjekk at det bare blir gjort en gang for dagen
@@ -30,9 +30,9 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
     @Test
     fun `does not update or post outside morning`() {
-        val slackClient = mockk<RedTeamSlack>(relaxUnitFun = true)
+        val slackClient = mockk<RedTeamSlack>(relaxed = true)
         val testklokke = MutableClock(tidspunkt(8, 26))
-        val updater = SlackUpdater(testklokke, slackClient, redTeam())
+        val updater = SlackUpdater(testklokke, slackClient, redTeam(), lagInnmeldingsoversikt())
         testklokke += Duration.ofHours(1)
 
         updater.update()
@@ -43,9 +43,9 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
     @Test
     fun `post and update next day (testing the date check)`() {
-        val slackClient = mockk<RedTeamSlack>(relaxUnitFun = true)
+        val slackClient = mockk<RedTeamSlack>(relaxed = true)
         val testklokke = MutableClock(tidspunkt(7, 26))
-        val updater = SlackUpdater(testklokke, slackClient, redTeam())
+        val updater = SlackUpdater(testklokke, slackClient, redTeam(), lagInnmeldingsoversikt())
 
         updater.update()
         verify(exactly = 0) { slackClient.updateRedTeamGroup(any()) }
@@ -70,7 +70,7 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
     @Test
     fun `handles non-workdays correctly`() {
-        val slackClient = mockk<RedTeamSlack>(relaxUnitFun = true)
+        val slackClient = mockk<RedTeamSlack>(relaxed = true)
         val starttidspunkt = tidspunkt(7, 23, 12)
         val testklokke = MutableClock(starttidspunkt)
         val updater =
@@ -78,6 +78,7 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
                 testklokke,
                 slackClient,
                 redTeam(),
+                lagInnmeldingsoversikt(),
             )
 
         fun assertPoster(tidspunkt: Instant) {
@@ -107,6 +108,35 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
     }
 
     @Test
+    fun `poster oversikten over innmeldinger i tråden under morgenmeldingen`() {
+        val slack = FakeRedTeamSlack()
+        val oversikt = lagInnmeldingsoversikt()
+        val testklokke = MutableClock(tidspunkt(7, 27, 12))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), oversikt)
+        testklokke += Duration.ofHours(1)
+
+        updater.update()
+
+        assertEquals(listOf(slack.trådTilMorgenmelding to oversikt.lag(testklokke.instant())), slack.svarITråd)
+    }
+
+    @Test
+    fun `feil i oversikten stopper ikke morgenmeldingen og blir ikke prøvd på nytt samme dag`() {
+        val slack = FakeRedTeamSlack()
+        val oversikt = lagInnmeldingsoversikt(FakeInnmeldingskilde(feil = RuntimeException("not_in_channel")))
+        val testklokke = MutableClock(tidspunkt(7, 27, 12))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), oversikt)
+        testklokke += Duration.ofHours(1)
+
+        updater.update()
+        updater.update()
+
+        assertEquals(1, slack.morgenmeldinger)
+        assertEquals(1, slack.gruppeoppdateringer)
+        assertEquals(emptyList(), slack.svarITråd)
+    }
+
+    @Test
     fun `lager riktig tekst for posting til slack`() {
         val dato = START_DATE.plusDays(2)
         val etRedTeam = redTeam()
@@ -130,5 +160,32 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
         val workday = etRedTeam.teamFor(dato) as Workday
         assertEquals(etterOverride, workday.toPostText())
+    }
+}
+
+private class FakeRedTeamSlack : RedTeamSlack {
+    val trådTilMorgenmelding = "1765436400.000100"
+    var morgenmeldinger = 0
+    var gruppeoppdateringer = 0
+    val svarITråd = mutableListOf<Pair<String, String>>()
+
+    override fun postRedTeam(team: Workday): String {
+        morgenmeldinger++
+        return trådTilMorgenmelding
+    }
+
+    override fun postSvarITråd(
+        tråd: String,
+        tekst: String,
+    ) {
+        svarITråd += tråd to tekst
+    }
+
+    override fun postRedTeamOverride(team: Workday) {}
+
+    override fun tullOgFjas() {}
+
+    override fun updateRedTeamGroup(team: Workday) {
+        gruppeoppdateringer++
     }
 }

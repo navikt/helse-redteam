@@ -1,5 +1,6 @@
 package no.nav.helse.slack
 
+import no.nav.helse.innmeldinger.Innmeldingsoversikt
 import no.nav.helse.model.Day
 import no.nav.helse.model.RedTeam
 import no.nav.helse.model.Workday
@@ -14,6 +15,7 @@ class SlackUpdater(
     private val clock: Clock,
     private val slackClient: RedTeamSlack,
     private val redTeam: RedTeam,
+    private val innmeldingsoversikt: Innmeldingsoversikt,
 ) {
     private val logger = LoggerFactory.getLogger("red-team-slack-updater")
     private val now get() = LocalDateTime.now(clock)
@@ -41,17 +43,28 @@ class SlackUpdater(
         if (skalPoste(redTeamForDay)) {
             redTeamForDay as Workday
             try {
-                slackClient.postRedTeam(redTeamForDay)
+                val tråd = slackClient.postRedTeam(redTeamForDay)
                 logger.info("Today's red team has been posted to slack")
                 slackClient.updateRedTeamGroup(redTeamForDay)
                 logger.info("Today's red team has been updated in the slack user group")
 
                 lastPosted = today
+                postInnmeldingsoversikt(tråd)
             } catch (e: Exception) {
                 logger.error("Error occurred attempting to use slack API", e)
             }
         }
         tulle()
+    }
+
+    // Egen feilhåndtering, så en feil her ikke stopper morgenmeldingen eller gruppeoppdateringen
+    private fun postInnmeldingsoversikt(tråd: String) {
+        try {
+            slackClient.postSvarITråd(tråd, innmeldingsoversikt.lag(clock.instant()))
+            logger.info("Oversikten over innmeldinger er postet i tråden til dagens red team")
+        } catch (e: Exception) {
+            logger.error("Klarte ikke å poste oversikten over innmeldinger", e)
+        }
     }
 
     private fun skalPoste(redTeamForDay: Day): Boolean {
