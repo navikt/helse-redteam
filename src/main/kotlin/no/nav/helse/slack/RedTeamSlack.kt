@@ -3,7 +3,7 @@ package no.nav.helse.slack
 import com.slack.api.Slack
 import com.slack.api.model.Message
 import no.nav.helse.model.Workday
-import no.nav.helse.slack.RedTeamSlack.Companion.toPostText
+import no.nav.helse.slack.RedTeamSlack.Companion.tekst
 import no.nav.helse.teamDataFromFile
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,8 +21,17 @@ data class Morgenmelding(
 interface RedTeamSlack {
     fun finnMorgenmelding(dato: LocalDate): Morgenmelding?
 
-    /** @return ts til meldingen, slik at det kan svares i tråden */
-    fun postRedTeam(team: Workday): String
+    /**
+     * @param tagg tagger red team når true, ellers står bare navnene i meldingen
+     * @return ts til meldingen, slik at det kan svares i tråden
+     */
+    fun postRedTeam(
+        team: Workday,
+        tagg: Boolean,
+    ): String
+
+    /** Morgenmeldingen på dager uten red team. @return ts til meldingen, slik at det kan svares i tråden */
+    fun postMorgenmeldingUtenRedTeam(dato: LocalDate): String
 
     /** @return ts til oversikten, slik at den kan oppdateres */
     fun postInnmeldingsoversikt(
@@ -35,7 +44,10 @@ interface RedTeamSlack {
         tekst: String,
     )
 
-    fun postRedTeamOverride(team: Workday)
+    fun postRedTeamOverride(
+        team: Workday,
+        tagg: Boolean,
+    )
 
     fun tullOgFjas()
 
@@ -46,6 +58,13 @@ interface RedTeamSlack {
             teams.joinToString("") { team ->
                 " - ${team.redteamMembers.joinToString { "<@${it.slackId}>" }} (${team.team})\n"
             }
+
+        fun Workday.toNameText() =
+            teams.joinToString("") { team ->
+                " - ${team.redteamMembers.joinToString { it.name }} (${team.team})\n"
+            }
+
+        fun Workday.tekst(tagg: Boolean) = if (tagg) toPostText() else toNameText()
     }
 }
 
@@ -92,7 +111,10 @@ class RedTeamSlackClient(
         )
     }
 
-    override fun postRedTeam(team: Workday): String {
+    override fun postRedTeam(
+        team: Workday,
+        tagg: Boolean,
+    ): String {
         val dateString = team.date.format(formatter)
         val response =
             client.methods(token).chatPostMessage {
@@ -100,11 +122,25 @@ class RedTeamSlackClient(
                     .channel(slackChannel)
                     .text(
                         ":wave: :small_airplane: Red team for $dateString:\n" +
-                            team.toPostText() +
+                            team.tekst(tagg) +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
                     ).metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to team.date.toString())))
             }
 
+        if (!response.isOk) {
+            throw RuntimeException("Error occured when posting to slack: ${response.errors}")
+        }
+        return response.ts
+    }
+
+    override fun postMorgenmeldingUtenRedTeam(dato: LocalDate): String {
+        val response =
+            client.methods(token).chatPostMessage {
+                it
+                    .channel(slackChannel)
+                    .text(":wave: Ingen har red team ${dato.format(formatter)}. Oversikten over innmeldinger ligger i tråden.")
+                    .metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to dato.toString())))
+            }
         if (!response.isOk) {
             throw RuntimeException("Error occured when posting to slack: ${response.errors}")
         }
@@ -149,7 +185,10 @@ class RedTeamSlackClient(
         }
     }
 
-    override fun postRedTeamOverride(team: Workday) {
+    override fun postRedTeamOverride(
+        team: Workday,
+        tagg: Boolean,
+    ) {
         val dateString = team.date.format(formatter)
         val response =
             client.methods(token).chatPostMessage {
@@ -157,7 +196,7 @@ class RedTeamSlackClient(
                     .channel(slackChannel)
                     .text(
                         ":wave: :small_airplane: Red team har blitt oppdatert for $dateString: :thanks: \n" +
-                            team.toPostText() +
+                            team.tekst(tagg) +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
                     )
             }

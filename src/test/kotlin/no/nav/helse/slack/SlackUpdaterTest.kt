@@ -80,29 +80,48 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
     }
 
     @Test
-    fun `oppdaterer ikke etter arbeidstid`() {
+    fun `oppdaterer oversikten også om kvelden og natta`() {
         val slack = FakeRedTeamSlack()
         val kilde = FakeInnmeldingskilde()
+        val oversikt = lagInnmeldingsoversikt(kilde)
         val testklokke = MutableClock(tidspunkt(15, 27, 12))
-        val updater = SlackUpdater(testklokke, slack, redTeam(), lagInnmeldingsoversikt(kilde))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), oversikt)
         updater.update()
 
         kilde.innmeldinger = listOf(innmelding())
-        testklokke += Duration.ofHours(1)
+        testklokke += Duration.ofHours(8)
         updater.update()
 
-        assertEquals(emptyList(), slack.oppdateringer)
+        assertEquals(listOf(slack.oversiktTs(DESEMBER_27) to oversikt.lag(testklokke.instant())), slack.oppdateringer)
     }
 
     @Test
-    fun `poster ikke etter arbeidstid`() {
+    fun `poster ikke ny melding etter kl 20`() {
         val slack = FakeRedTeamSlack()
-        val updater = SlackUpdater(MutableClock(tidspunkt(16, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt())
+        val updater = SlackUpdater(MutableClock(tidspunkt(20, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt())
 
         updater.update()
 
         assertEquals(0, slack.postedeMorgenmeldinger.size)
         assertEquals(0, slack.gruppeoppdateringer)
+        assertEquals(0, slack.oversikter.size)
+    }
+
+    @Test
+    fun `tagger bare red team mellom kl 8 og 16`() {
+        val slack = FakeRedTeamSlack()
+        val testklokke = MutableClock(tidspunkt(16, 27, 12))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), lagInnmeldingsoversikt())
+
+        updater.update()
+        updater.handleOverride(DESEMBER_27)
+        testklokke.nyttTidspunkt(15, 28, 12)
+        updater.update()
+        updater.handleOverride(LocalDate.of(2022, 12, 28))
+
+        assertEquals(listOf(DESEMBER_27, LocalDate.of(2022, 12, 28)), slack.postedeMorgenmeldinger)
+        assertEquals(listOf(false, true), slack.taggetMorgenmelding)
+        assertEquals(listOf(false, true), slack.taggetOverride)
     }
 
     @Test
@@ -189,7 +208,7 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
     }
 
     @Test
-    fun `poster bare på arbeidsdager`() {
+    fun `poster oversikten hver dag, men tagger og oppdaterer gruppa bare på arbeidsdager`() {
         val slack = FakeRedTeamSlack()
         val testklokke = MutableClock(tidspunkt(7, 23, 12))
         val updater = SlackUpdater(testklokke, slack, redTeam(), lagInnmeldingsoversikt())
@@ -197,11 +216,15 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
         listOf(23, 24, 25, 26, 27).forEach { dag ->
             testklokke.nyttTidspunkt(8, dag.toLong(), 12)
             updater.update()
+            updater.update()
         }
 
         // 24. er lørdag, 25. søndag og 1. juledag, 26. 2. juledag
+        val fridager = listOf(24, 25, 26).map { LocalDate.of(2022, 12, it) }
         assertEquals(listOf(LocalDate.of(2022, 12, 23), DESEMBER_27), slack.postedeMorgenmeldinger)
+        assertEquals(fridager, slack.morgenmeldingerUtenRedTeam)
         assertEquals(2, slack.gruppeoppdateringer)
+        assertEquals(5, slack.oversikter.size)
     }
 
     @Test
@@ -252,6 +275,9 @@ private class FakeRedTeamSlack(
 ) : RedTeamSlack {
     private val kanal = mutableMapOf<LocalDate, Morgenmelding>()
     val postedeMorgenmeldinger = mutableListOf<LocalDate>()
+    val morgenmeldingerUtenRedTeam = mutableListOf<LocalDate>()
+    val taggetMorgenmelding = mutableListOf<Boolean>()
+    val taggetOverride = mutableListOf<Boolean>()
     var gruppeoppdateringer = 0
     var søkEtterMorgenmelding = 0
     val oversikter = mutableListOf<Pair<String, String>>()
@@ -269,10 +295,20 @@ private class FakeRedTeamSlack(
         return kanal[dato]
     }
 
-    override fun postRedTeam(team: Workday): String {
+    override fun postRedTeam(
+        team: Workday,
+        tagg: Boolean,
+    ): String {
         postedeMorgenmeldinger += team.date
+        taggetMorgenmelding += tagg
         kanal[team.date] = Morgenmelding(ts(team.date), innmeldingsoversiktTs = null)
         return ts(team.date)
+    }
+
+    override fun postMorgenmeldingUtenRedTeam(dato: LocalDate): String {
+        morgenmeldingerUtenRedTeam += dato
+        kanal[dato] = Morgenmelding(ts(dato), innmeldingsoversiktTs = null)
+        return ts(dato)
     }
 
     override fun postInnmeldingsoversikt(
@@ -293,7 +329,12 @@ private class FakeRedTeamSlack(
         oppdateringer += ts to tekst
     }
 
-    override fun postRedTeamOverride(team: Workday) {}
+    override fun postRedTeamOverride(
+        team: Workday,
+        tagg: Boolean,
+    ) {
+        taggetOverride += tagg
+    }
 
     override fun tullOgFjas() {}
 

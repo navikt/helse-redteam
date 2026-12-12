@@ -19,7 +19,11 @@ class SlackUpdater(
     private val logger = LoggerFactory.getLogger("red-team-slack-updater")
     private val now get() = LocalDateTime.now(clock)
     private val today get() = now.toLocalDate()
-    private val postetimer = 8 until 16
+
+    // Nye meldinger postes mellom 8 og 20, og red team tagges bare mellom 8 og 16. Oversikten oppdateres når som helst.
+    private val postetimer = 8 until 20
+    private val taggetimer = 8 until 16
+    private val tagg get() = now.hour in taggetimer
     private val tulletidsrommet = LocalTime.of(8, 30)..LocalTime.of(9, 30)
 
     // Siste tekst i oversikten, så den bare redigeres når innholdet er endret
@@ -37,7 +41,7 @@ class SlackUpdater(
         val redTeamForDay = redTeam.teamFor(today)
         if (redTeamForDay !is Workday) return
         slackClient.updateRedTeamGroup(redTeamForDay)
-        slackClient.postRedTeamOverride(redTeamForDay)
+        slackClient.postRedTeamOverride(redTeamForDay, tagg)
     }
 
     fun update() {
@@ -47,8 +51,6 @@ class SlackUpdater(
 
     // Ser i Slack hver gang, så en slettet oversikt blir postet på nytt med en gang
     private fun postMorgenmeldingOgOversikt() {
-        if (now.hour !in postetimer) return
-        val redTeamForDay = redTeam.teamFor(today) as? Workday ?: return
         val morgenmelding =
             try {
                 slackClient.finnMorgenmelding(today)
@@ -61,8 +63,23 @@ class SlackUpdater(
             oppdater(oversiktTs)
             return
         }
-        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return
+        if (now.hour !in postetimer) return
+        val tråd = morgenmelding?.ts ?: postMorgenmelding() ?: return
         postInnmeldingsoversikt(tråd)
+    }
+
+    // På dager uten red team kommer oversikten likevel, i tråden til en morgenmelding som ikke tagger noen
+    private fun postMorgenmelding(): String? {
+        val redTeamForDay = redTeam.teamFor(today)
+        if (redTeamForDay is Workday) return postMorgenmelding(redTeamForDay)
+        return try {
+            slackClient.postMorgenmeldingUtenRedTeam(today).also {
+                logger.info("Morgenmeldingen for en dag uten red team er postet")
+            }
+        } catch (e: Exception) {
+            logger.error("Klarte ikke å poste morgenmeldingen for en dag uten red team", e)
+            null
+        }
     }
 
     // Gruppa oppdateres først, så en feil der ikke gir en morgenmelding som aldri får oppdatert gruppa
@@ -70,7 +87,7 @@ class SlackUpdater(
         try {
             slackClient.updateRedTeamGroup(redTeamForDay)
             logger.info("Today's red team has been updated in the slack user group")
-            slackClient.postRedTeam(redTeamForDay).also {
+            slackClient.postRedTeam(redTeamForDay, tagg).also {
                 logger.info("Today's red team has been posted to slack")
             }
         } catch (e: Exception) {
