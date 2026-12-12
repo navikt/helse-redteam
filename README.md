@@ -6,7 +6,7 @@ Holder styr på red team-ordningen i Team SAS, slik at både de som er i rotasjo
 
 - **Kalender:** Regner ut hvem som har red team hver arbeidsdag, ut fra teamene og medlemmene. Helger og helligdager hoppes over.
 - **Overstyring:** På https://sykepenger-red-team.ansatt.nav.no og https://sykepenger-red-team.intern.nav.no kan du se og overstyre hvem som har red team (se [frontend/](frontend/README.md)).
-- **Slack:** Poster dagens red team i kanalen til teamet hver morgen og oppdaterer Slack-gruppa for red team. Endres red team for samme dag, poster appen på nytt. Nye meldinger postes mellom kl. 08 og 20, og red team tagges bare på arbeidsdager mellom kl. 08 og 16. Ellers står navnene i meldingen. På helger og helligdager poster appen en morgenmelding uten red team, så oversikten kommer likevel. Den tagger ingen og lar Slack-gruppa være i fred.
+- **Slack:** Poster dagens red team i kanalen til teamet hver morgen og oppdaterer Slack-gruppa for red team. Meldingene lenker til rutinen for red team på sas-whiteboard. Endres red team for samme dag, poster appen på nytt. Nye meldinger postes mellom kl. 08 og 20, og red team tagges bare på arbeidsdager mellom kl. 08 og 16. Ellers står navnene i meldingen. På helger og helligdager poster appen en morgenmelding uten red team, så oversikten kommer likevel. Den tagger ingen og lar Slack-gruppa være i fred.
 - **Oversikt over innmeldinger:** Svarer i tråden under morgenmeldingen med en oversikt over åpne saker i #helseytelser-saksbehandler, og oppdaterer den når som helst på døgnet. Status leses fra emojiene. Hastegraden (A, B eller C) leses fra valget i workflowen, og resten av meldingsteksten tas aldri med.
 
 ## Integrasjoner

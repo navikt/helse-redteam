@@ -123,7 +123,8 @@ class RedTeamSlackClient(
                     .text(
                         ":wave: :small_airplane: Red team for $dateString:\n" +
                             team.tekst(tagg) +
-                            "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
+                            "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>\n" +
+                            RUTINE,
                     ).metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to team.date.toString())))
             }
 
@@ -138,7 +139,7 @@ class RedTeamSlackClient(
             client.methods(token).chatPostMessage {
                 it
                     .channel(slackChannel)
-                    .text(":wave: Ingen har red team ${dato.format(formatter)}. Oversikten over innmeldinger ligger i tråden.")
+                    .text(":wave: Ingen har red team ${dato.format(formatter)}. Oversikten over innmeldinger ligger i tråden.\n$RUTINE")
                     .metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to dato.toString())))
             }
         if (!response.isOk) {
@@ -197,7 +198,8 @@ class RedTeamSlackClient(
                     .text(
                         ":wave: :small_airplane: Red team har blitt oppdatert for $dateString: :thanks: \n" +
                             team.tekst(tagg) +
-                            "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
+                            "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>\n" +
+                            RUTINE,
                     )
             }
 
@@ -239,6 +241,7 @@ class RedTeamSlackClient(
     private companion object {
         const val MORGENMELDING = "red_team_morgenmelding"
         const val INNMELDINGSOVERSIKT = "red_team_innmeldingsoversikt"
+        const val RUTINE = "Rutinen for red team: <https://sas-whiteboard.ansatt.nav.no/speilvakta.html|Speilvakta (forslag)>"
         val oslo: ZoneId = ZoneId.of("Europe/Oslo")
         val oversiktsmetadata = Message.Metadata(INNMELDINGSOVERSIKT, mapOf("innhold" to "innmeldingsoversikt"))
         val formatter =
