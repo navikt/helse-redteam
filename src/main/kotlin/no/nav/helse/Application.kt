@@ -39,7 +39,7 @@ import java.time.LocalDate
 import java.time.LocalDate.now
 import java.time.LocalDateTime
 import java.time.ZoneId
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 // Kanaler og grupper angis med ID, ikke navn. Det tåler at de får nytt navn, og conversations.history krever ID.
 
@@ -92,8 +92,8 @@ suspend fun start() {
                     } catch (e: Exception) {
                         logger.error("Error occurred during update", e)
                     }
-                    logger.info("update loop waiting 1 min. hour: ${LocalDateTime.now().hour}")
-                    delay(1.minutes)
+                    logger.debug("update loop waiting 10 s. hour: ${LocalDateTime.now().hour}")
+                    delay(10.seconds)
                 }
             }
         }
