@@ -4,6 +4,10 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.slack.api.Slack
 import org.slf4j.LoggerFactory
+import tools.jackson.core.JsonParser
+import tools.jackson.databind.DeserializationContext
+import tools.jackson.databind.ValueDeserializer
+import tools.jackson.databind.annotation.JsonDeserialize
 import tools.jackson.module.kotlin.jacksonMapperBuilder
 import tools.jackson.module.kotlin.readValue
 import java.io.InputStream
@@ -116,12 +120,21 @@ internal data class SlackMelding(
     val subtype: String? = null,
     @param:JsonProperty("thread_ts") val threadTs: String? = null,
     val reactions: List<Reaksjon> = emptyList(),
+    // Teksten tolkes til hastegrad med en gang den leses, så selve teksten aldri blir med inn i appen
+    @param:JsonProperty("text") @param:JsonDeserialize(using = HastegradFraTekst::class) val hastegrad: Hastegrad? = null,
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class Reaksjon(
         val name: String,
         val users: List<String> = emptyList(),
     )
+}
+
+internal class HastegradFraTekst : ValueDeserializer<Hastegrad?>() {
+    override fun deserialize(
+        p: JsonParser,
+        ctxt: DeserializationContext,
+    ): Hastegrad? = p.valueAsString?.let(Hastegrad::fraTekst)
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -187,6 +200,7 @@ internal fun List<SlackMelding>.tilInnmeldinger(): List<Innmelding> =
                     melding.reactions
                         .groupBy({ it.name.substringBefore("::") }, { it.users })
                         .mapValues { (_, brukere) -> brukere.flatten().distinct() },
+                hastegrad = melding.hastegrad,
             )
         }
 

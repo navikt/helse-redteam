@@ -20,7 +20,8 @@ interface Innmeldingskilde {
 
 /**
  * Lager den daglige oversikten over innmeldinger. Ut går bare permalenker, tidspunkter,
- * tall og navnet på den som har tatt en sak – aldri meldingstekst.
+ * hastegrad, tall og navnet på den som har tatt en sak – aldri meldingstekst.
+ * Innenfor hver gruppe kommer A før B og B før C. Saker uten hastegrad vises med «?» til slutt.
  */
 class Innmeldingsoversikt(
     private val kilde: Innmeldingskilde,
@@ -66,7 +67,9 @@ class Innmeldingsoversikt(
         if (innmeldinger.isEmpty()) return
         appendLine()
         appendLine("$overskrift (${innmeldinger.size})")
-        innmeldinger.forEach { appendLine(linje(it, idag, visStatus)) }
+        innmeldinger
+            .sortedWith(compareBy(nullsLast()) { it: Innmelding -> it.hastegrad }.thenBy { it.tidspunkt })
+            .forEach { appendLine(linje(it, idag, visStatus)) }
     }
 
     private fun linje(
@@ -76,6 +79,7 @@ class Innmeldingsoversikt(
     ): String {
         val deler =
             buildList {
+                add("*${innmelding.hastegrad ?: "?"}*")
                 add("<${kilde.permalenke(innmelding)}|${innmelding.tidspunkt.atZone(oslo).format(tidspunktformat)}>")
                 add(alderTekst(alder(innmelding, idag)))
                 if (visStatus) add(if (innmelding.status == Status.UNDER_ARBEID) "under arbeid" else "ikke tatt")

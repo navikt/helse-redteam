@@ -11,6 +11,8 @@ data class Innmelding(
     val tidspunkt: Instant,
     // Emoji (uten hudtone) til brukerne som har reagert med den
     val reaksjoner: Map<String, List<String>>,
+    // Null når hastegraden ikke står i meldingen, for eksempel hvis skjemaet i workflowen er endret
+    val hastegrad: Hastegrad? = null,
 ) {
     val status: Status
         get() =
@@ -26,6 +28,29 @@ data class Innmelding(
             Status.UNDER_ARBEID.emojier
                 .flatMap { reaksjoner[it].orEmpty() }
                 .distinct()
+}
+
+/**
+ * Hastegraden coachen velger i nedtrekkslista i workflowen. Valgene begynner med
+ * «A - », «B - » eller «C - », for eksempel «C - Ønsker svar i løpet av uka».
+ * Teksten etter bindestreken kan endres uten at tolkingen slutter å virke.
+ */
+enum class Hastegrad {
+    A,
+    B,
+    C,
+    ;
+
+    companion object {
+        private val mønster = Regex("""(?<![\p{L}\d])([ABC]) - """)
+
+        fun fraTekst(tekst: String): Hastegrad? =
+            mønster
+                .find(tekst)
+                ?.groupValues
+                ?.get(1)
+                ?.let(::valueOf)
+    }
 }
 
 enum class Status(

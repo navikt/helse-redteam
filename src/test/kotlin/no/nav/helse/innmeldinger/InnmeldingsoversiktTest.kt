@@ -8,6 +8,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 internal class InnmeldingsoversiktTest {
     private val sone = ZoneId.of("Europe/Oslo")
@@ -15,14 +17,16 @@ internal class InnmeldingsoversiktTest {
     private val nå: Instant = LocalDateTime.of(2026, 12, 11, 7, 0).atZone(sone).toInstant()
 
     @Test
-    fun `grupperer åpne saker, løfter fram de som har ligget lenge og teller per uke`() {
+    fun `grupperer åpne saker etter hastegrad, løfter fram de som har ligget lenge og teller per uke`() {
         val ikkeTattLenge = melding(LocalDateTime.of(2026, 11, 24, 9, 0))
         val underArbeidLenge = melding(LocalDateTime.of(2026, 11, 25, 10, 0), "eyes::skin-tone-2" to "U1")
-        val ikkeTatt = melding(LocalDateTime.of(2026, 12, 9, 8, 0))
-        val ukjentSubtype = melding(LocalDateTime.of(2026, 12, 9, 9, 0)) + ("subtype" to "en_ny_subtype")
+        val ikkeTatt = melding(LocalDateTime.of(2026, 12, 9, 8, 0)) + ("text" to "*Hastegrad:* C - Ønsker svar i løpet av uka")
+        val ukjentSubtype =
+            melding(LocalDateTime.of(2026, 12, 9, 9, 0)) +
+                mapOf("subtype" to "en_ny_subtype", "text" to "A - Det haster veldig <!subteam^S123>")
         val løst = melding(LocalDateTime.of(2026, 12, 10, 8, 0), "eyes" to "U2", "checked" to "U2")
         val egetSpor = melding(LocalDateTime.of(2026, 12, 10, 9, 0), "eyes" to "U2", "notert" to "U2")
-        val underArbeid = melding(LocalDateTime.of(2026, 12, 11, 6, 30), "eyes" to "U2")
+        val underArbeid = melding(LocalDateTime.of(2026, 12, 11, 6, 30), "eyes" to "U2") + ("text" to "B - Ønsker svar i løpet av dagen")
         val systemmelding = melding(LocalDateTime.of(2026, 12, 10, 11, 0)) + ("subtype" to "channel_join")
         val trådsvarTilKanalen = melding(LocalDateTime.of(2026, 12, 10, 12, 0)) + ("subtype" to "thread_broadcast")
         val førStart = melding(LocalDateTime.of(2026, 11, 20, 9, 0))
@@ -46,15 +50,15 @@ internal class InnmeldingsoversiktTest {
             |*Innmeldinger fra saksbehandlerne* (fra og med 23.11.2026)
             |
             |:hourglass: *Over 14 dager* (2)
-            |• <${lenke(ikkeTattLenge)}|24.11 kl. 09:00> – 17 dager – ikke tatt
-            |• <${lenke(underArbeidLenge)}|25.11 kl. 10:00> – 16 dager – under arbeid – Kari
+            |• *?* – <${lenke(ikkeTattLenge)}|24.11 kl. 09:00> – 17 dager – ikke tatt
+            |• *?* – <${lenke(underArbeidLenge)}|25.11 kl. 10:00> – 16 dager – under arbeid – Kari
             |
             |:new: *Ikke tatt* (2)
-            |• <${lenke(ikkeTatt)}|09.12 kl. 08:00> – 2 dager
-            |• <${lenke(ukjentSubtype)}|09.12 kl. 09:00> – 2 dager
+            |• *A* – <${lenke(ukjentSubtype)}|09.12 kl. 09:00> – 2 dager
+            |• *C* – <${lenke(ikkeTatt)}|09.12 kl. 08:00> – 2 dager
             |
             |:eyes: *Under arbeid* (1)
-            |• <${lenke(underArbeid)}|11.12 kl. 06:30> – i dag – Per
+            |• *B* – <${lenke(underArbeid)}|11.12 kl. 06:30> – i dag – Per
             |
             |:bar_chart: *Per uke*
             |Uke 48: 2 inn · 0 løst · 0 eget spor · 2 åpne
@@ -67,7 +71,7 @@ internal class InnmeldingsoversiktTest {
 
     @Test
     fun `innholdet i meldingen havner aldri i oversikten`() {
-        val innhold = "Falskt org.nr. 999999999 og falsk aktørId 9999999999999 stopper i Speil"
+        val innhold = "A - Det haster. Falskt org.nr. 999999999 og falsk aktørId 9999999999999 stopper i Speil"
         val innmelding =
             melding(LocalDateTime.of(2026, 12, 10, 8, 0), "eyes" to "U1") +
                 mapOf(
@@ -80,6 +84,17 @@ internal class InnmeldingsoversiktTest {
 
         assertFalse("999999999" in oversikt)
         assertFalse("9999999999999" in oversikt)
+        assertFalse("Det haster" in oversikt)
+        assertTrue("*A*" in oversikt)
+    }
+
+    @Test
+    fun `leser hastegraden bare fra valget i nedtrekkslista`() {
+        assertEquals(Hastegrad.A, Hastegrad.fraTekst("Hastegrad: A - Det haster veldig <!subteam^S123>"))
+        assertEquals(Hastegrad.B, Hastegrad.fraTekst("*B - en ny tekst etter bindestreken*"))
+        assertEquals(Hastegrad.C, Hastegrad.fraTekst("Org.nr. A-ordningen\nC - Ønsker svar i løpet av uka"))
+        assertNull(Hastegrad.fraTekst("Saken gjelder A-ordningen og fane B"))
+        assertNull(Hastegrad.fraTekst("DATA - noe annet"))
     }
 
     private fun oversikt(vararg meldinger: Map<String, Any?>) =
