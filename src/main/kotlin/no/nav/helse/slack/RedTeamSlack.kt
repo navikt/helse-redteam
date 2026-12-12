@@ -14,7 +14,8 @@ import java.util.*
 /** Dagens morgenmelding slik den ligger i Slack. ts brukes som tråd for oversikten. */
 data class Morgenmelding(
     val ts: String,
-    val harInnmeldingsoversikt: Boolean,
+    /** ts til oversikten i tråden, hvis den er postet */
+    val innmeldingsoversikt: String?,
 )
 
 interface RedTeamSlack {
@@ -23,8 +24,14 @@ interface RedTeamSlack {
     /** @return ts til meldingen, slik at det kan svares i tråden */
     fun postRedTeam(team: Workday): String
 
+    /** @return ts til oversikten, slik at den kan oppdateres */
     fun postInnmeldingsoversikt(
         tråd: String,
+        tekst: String,
+    ): String
+
+    fun oppdaterInnmeldingsoversikt(
+        ts: String,
         tekst: String,
     )
 
@@ -83,7 +90,7 @@ class RedTeamSlackClient(
         }
         return Morgenmelding(
             ts = morgenmelding.ts,
-            harInnmeldingsoversikt = tråd.messages.any { it.metadata?.eventType == INNMELDINGSOVERSIKT },
+            innmeldingsoversikt = tråd.messages.firstOrNull { it.metadata?.eventType == INNMELDINGSOVERSIKT }?.ts,
         )
     }
 
@@ -109,7 +116,7 @@ class RedTeamSlackClient(
     override fun postInnmeldingsoversikt(
         tråd: String,
         tekst: String,
-    ) {
+    ): String {
         val response =
             client.methods(token).chatPostMessage {
                 it
@@ -118,10 +125,29 @@ class RedTeamSlackClient(
                     .text(tekst)
                     .unfurlLinks(false)
                     .unfurlMedia(false)
-                    .metadata(Message.Metadata(INNMELDINGSOVERSIKT, mapOf("tråd" to tråd)))
+                    .metadata(oversiktsmetadata)
             }
         if (!response.isOk) {
             throw RuntimeException("Error occured when posting to slack: ${response.error}")
+        }
+        return response.ts
+    }
+
+    // Metadata sendes med på nytt, så oversikten fortsatt kan kjennes igjen etter redigering
+    override fun oppdaterInnmeldingsoversikt(
+        ts: String,
+        tekst: String,
+    ) {
+        val response =
+            client.methods(token).chatUpdate {
+                it
+                    .channel(slackChannel)
+                    .ts(ts)
+                    .text(tekst)
+                    .metadata(oversiktsmetadata)
+            }
+        if (!response.isOk) {
+            throw RuntimeException("Error occured when updating message on slack: ${response.error}")
         }
     }
 
@@ -184,6 +210,7 @@ class RedTeamSlackClient(
         const val MORGENMELDING = "red_team_morgenmelding"
         const val INNMELDINGSOVERSIKT = "red_team_innmeldingsoversikt"
         val oslo: ZoneId = ZoneId.of("Europe/Oslo")
+        val oversiktsmetadata = Message.Metadata(INNMELDINGSOVERSIKT, mapOf("innhold" to "innmeldingsoversikt"))
         val formatter =
             DateTimeFormatterBuilder()
                 .appendText(ChronoField.DAY_OF_MONTH)

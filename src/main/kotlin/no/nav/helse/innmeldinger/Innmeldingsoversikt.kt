@@ -39,7 +39,7 @@ class Innmeldingsoversikt(
                 .filter { it.tidspunkt >= fra }
                 .sortedBy { it.tidspunkt }
         val åpne = innmeldinger.filter { it.status.åpen }
-        logger.info("Lager oversikt over innmeldinger: ${innmeldinger.size} totalt, ${åpne.size} åpne")
+        logger.debug("Lager oversikt over innmeldinger: ${innmeldinger.size} totalt, ${åpne.size} åpne")
 
         val (liggetLenge, nyere) = åpne.partition { alder(it, idag) > dagerFørLiggetLenge }
         return buildString {

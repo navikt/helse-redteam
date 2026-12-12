@@ -49,7 +49,7 @@ class SlackInnmeldinger(
             meldinger += svar.messages
             cursor = svar.responseMetadata?.nextCursor?.takeIf { it.isNotBlank() }
         } while (cursor != null)
-        logger.info("Hentet ${meldinger.size} meldinger fra innmeldingskanalen")
+        logger.debug("Hentet ${meldinger.size} meldinger fra innmeldingskanalen")
         return meldinger.tilInnmeldinger()
     }
 

@@ -1,6 +1,8 @@
 package no.nav.helse.slack
 
 import no.nav.helse.AbstractRedTeamTest
+import no.nav.helse.AbstractRedTeamTest.Companion.tidspunkt
+import no.nav.helse.innmeldinger.Innmelding
 import no.nav.helse.model.Workday
 import no.nav.helse.slack.RedTeamSlack.Companion.toPostText
 import org.junit.jupiter.api.Test
@@ -28,6 +30,71 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
         assertEquals(listOf(DESEMBER_27), slack.postedeMorgenmeldinger)
         assertEquals(1, slack.gruppeoppdateringer)
         assertEquals(listOf(slack.ts(DESEMBER_27) to oversikt.lag(tidspunkt(8, 27, 12))), slack.oversikter)
+        assertEquals(emptyList(), slack.oppdateringer)
+    }
+
+    @Test
+    fun `oppdaterer oversikten når en sak blir løst`() {
+        val slack = FakeRedTeamSlack()
+        val kilde = FakeInnmeldingskilde(listOf(innmelding()))
+        val oversikt = lagInnmeldingsoversikt(kilde)
+        val testklokke = MutableClock(tidspunkt(8, 27, 12))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), oversikt)
+        updater.update()
+
+        kilde.innmeldinger = listOf(innmelding("checked"))
+        testklokke += Duration.ofMinutes(1)
+        updater.update()
+
+        assertEquals(listOf(slack.oversiktTs(DESEMBER_27) to oversikt.lag(testklokke.instant())), slack.oppdateringer)
+        assertEquals(1, slack.oversikter.size)
+        assertEquals(1, slack.søkEtterMorgenmelding)
+    }
+
+    @Test
+    fun `oppdaterer oversikten etter omstart`() {
+        val slack = FakeRedTeamSlack()
+        SlackUpdater(MutableClock(tidspunkt(8, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt()).update()
+
+        val testklokke = MutableClock(tidspunkt(10, 27, 12))
+        val oversikt = lagInnmeldingsoversikt(FakeInnmeldingskilde(listOf(innmelding())))
+        val etterOmstart = SlackUpdater(testklokke, slack, redTeam(), oversikt)
+        etterOmstart.update()
+        etterOmstart.update()
+
+        assertEquals(1, slack.oversikter.size)
+        assertEquals(listOf(slack.oversiktTs(DESEMBER_27) to oversikt.lag(testklokke.instant())), slack.oppdateringer)
+    }
+
+    @Test
+    fun `poster oversikten på nytt når den er slettet`() {
+        val slack = FakeRedTeamSlack()
+        val kilde = FakeInnmeldingskilde()
+        val updater = SlackUpdater(MutableClock(tidspunkt(8, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt(kilde))
+        updater.update()
+
+        slack.slettOversikter()
+        kilde.innmeldinger = listOf(innmelding())
+        updater.update()
+        updater.update()
+
+        assertEquals(2, slack.oversikter.size)
+        assertEquals(1, slack.postedeMorgenmeldinger.size)
+    }
+
+    @Test
+    fun `oppdaterer ikke etter arbeidstid`() {
+        val slack = FakeRedTeamSlack()
+        val kilde = FakeInnmeldingskilde()
+        val testklokke = MutableClock(tidspunkt(15, 27, 12))
+        val updater = SlackUpdater(testklokke, slack, redTeam(), lagInnmeldingsoversikt(kilde))
+        updater.update()
+
+        kilde.innmeldinger = listOf(innmelding())
+        testklokke += Duration.ofHours(1)
+        updater.update()
+
+        assertEquals(emptyList(), slack.oppdateringer)
     }
 
     @Test
@@ -169,6 +236,8 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
 private val DESEMBER_27 = LocalDate.of(2022, 12, 27)
 
+private fun innmelding(vararg emojier: String) = Innmelding("1", tidspunkt(9, 26, 12), emojier.associateWith { listOf("U1") })
+
 /** Oppfører seg som kanalen i Slack: husker hva som er postet, også på tvers av omstarter. */
 private class FakeRedTeamSlack(
     var feilVedGruppeoppdatering: Exception? = null,
@@ -179,8 +248,13 @@ private class FakeRedTeamSlack(
     var gruppeoppdateringer = 0
     var søkEtterMorgenmelding = 0
     val oversikter = mutableListOf<Pair<String, String>>()
+    val oppdateringer = mutableListOf<Pair<String, String>>()
 
     fun ts(dato: LocalDate) = "ts-$dato"
+
+    fun oversiktTs(dato: LocalDate) = "ts-oversikt-$dato"
+
+    fun slettOversikter() = kanal.replaceAll { _, melding -> melding.copy(innmeldingsoversikt = null) }
 
     override fun finnMorgenmelding(dato: LocalDate): Morgenmelding? {
         søkEtterMorgenmelding++
@@ -190,16 +264,26 @@ private class FakeRedTeamSlack(
 
     override fun postRedTeam(team: Workday): String {
         postedeMorgenmeldinger += team.date
-        kanal[team.date] = Morgenmelding(ts(team.date), harInnmeldingsoversikt = false)
+        kanal[team.date] = Morgenmelding(ts(team.date), innmeldingsoversikt = null)
         return ts(team.date)
     }
 
     override fun postInnmeldingsoversikt(
         tråd: String,
         tekst: String,
-    ) {
+    ): String {
         oversikter += tråd to tekst
-        kanal.replaceAll { _, melding -> if (melding.ts == tråd) melding.copy(harInnmeldingsoversikt = true) else melding }
+        val dato = kanal.entries.single { it.value.ts == tråd }.key
+        kanal[dato] = kanal.getValue(dato).copy(innmeldingsoversikt = oversiktTs(dato))
+        return oversiktTs(dato)
+    }
+
+    override fun oppdaterInnmeldingsoversikt(
+        ts: String,
+        tekst: String,
+    ) {
+        if (kanal.values.none { it.innmeldingsoversikt == ts }) throw RuntimeException("message_not_found")
+        oppdateringer += ts to tekst
     }
 
     override fun postRedTeamOverride(team: Workday) {}

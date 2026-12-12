@@ -33,7 +33,7 @@ open class AbstractRedTeamTest {
     internal fun lagInnmeldingsoversikt(kilde: Innmeldingskilde = FakeInnmeldingskilde()) = Innmeldingsoversikt(kilde, START_DATE)
 
     internal class FakeInnmeldingskilde(
-        private val innmeldinger: List<Innmelding> = emptyList(),
+        var innmeldinger: List<Innmelding> = emptyList(),
         private val feil: Exception? = null,
     ) : Innmeldingskilde {
         override fun hentInnmeldinger(fra: Instant): List<Innmelding> {

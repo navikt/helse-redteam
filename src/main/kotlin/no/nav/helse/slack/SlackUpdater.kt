@@ -24,8 +24,15 @@ class SlackUpdater(
     private val postetimer = 8 until 16
     private val tulletidsrommet = LocalTime.of(8, 30)..LocalTime.of(9, 30)
 
-    // Bare for å slippe å spørre Slack hvert tiende minutt resten av dagen. Slack er fasiten.
-    private var ferdigFor: LocalDate? = null
+    // Dagens oversikt, så appen slipper å lete i Slack hvert minutt. Slack er fasiten etter en omstart.
+    private var oversikt: Oversikt? = null
+
+    private data class Oversikt(
+        val dato: LocalDate,
+        val ts: String,
+        val tekst: String?,
+    )
+
     private var tulleLock = false
 
     fun handleOverride(overrideDate: LocalDate) {
@@ -42,20 +49,23 @@ class SlackUpdater(
     }
 
     private fun postMorgenmeldingOgOversikt() {
-        if (ferdigFor == today || now.hour !in postetimer) return
+        if (now.hour !in postetimer) return
         val redTeamForDay = dagensRedTeam() ?: return
+        val dagens = oversikt?.takeIf { it.dato == today }
+        oversikt = if (dagens == null) finnEllerPostOversikt(redTeamForDay) else oppdater(dagens)
+    }
 
+    private fun finnEllerPostOversikt(redTeamForDay: Workday): Oversikt? {
         val morgenmelding =
             try {
                 slackClient.finnMorgenmelding(today)
             } catch (e: Exception) {
                 logger.error("Klarte ikke å se etter dagens morgenmelding i Slack", e)
-                return
+                return null
             }
-        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return
-        if (morgenmelding?.harInnmeldingsoversikt == true || postInnmeldingsoversikt(tråd)) {
-            ferdigFor = today
-        }
+        morgenmelding?.innmeldingsoversikt?.let { return Oversikt(today, it, tekst = null) }
+        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return null
+        return postInnmeldingsoversikt(tråd)
     }
 
     private fun dagensRedTeam(): Workday? {
@@ -82,14 +92,29 @@ class SlackUpdater(
         }
 
     // Egen feilhåndtering, så en feil her ikke stopper morgenmeldingen eller gruppeoppdateringen
-    private fun postInnmeldingsoversikt(tråd: String): Boolean =
+    private fun postInnmeldingsoversikt(tråd: String): Oversikt? =
         try {
-            slackClient.postInnmeldingsoversikt(tråd, innmeldingsoversikt.lag(clock.instant()))
+            val tekst = innmeldingsoversikt.lag(clock.instant())
+            val ts = slackClient.postInnmeldingsoversikt(tråd, tekst)
             logger.info("Oversikten over innmeldinger er postet i tråden til dagens red team")
-            true
+            Oversikt(today, ts, tekst)
         } catch (e: Exception) {
             logger.error("Klarte ikke å poste oversikten over innmeldinger", e)
-            false
+            null
+        }
+
+    // Ved feil glemmes oversikten, så appen ser etter den i Slack igjen og poster den på nytt hvis den er slettet
+    private fun oppdater(dagens: Oversikt): Oversikt? =
+        try {
+            val tekst = innmeldingsoversikt.lag(clock.instant())
+            if (tekst != dagens.tekst) {
+                slackClient.oppdaterInnmeldingsoversikt(dagens.ts, tekst)
+                logger.info("Oversikten over innmeldinger er oppdatert")
+            }
+            dagens.copy(tekst = tekst)
+        } catch (e: Exception) {
+            logger.error("Klarte ikke å oppdatere oversikten over innmeldinger", e)
+            null
         }
 
     private fun erITulletidsrommet() = now.dayOfWeek == DayOfWeek.FRIDAY && now.toLocalTime() in tulletidsrommet

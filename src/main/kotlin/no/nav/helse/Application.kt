@@ -93,7 +93,7 @@ suspend fun start() {
                         logger.error("Error occurred during update", e)
                     }
                     logger.info("update loop waiting 10 min. hour: ${LocalDateTime.now().hour}")
-                    delay(10.minutes)
+                    delay(1.minutes)
                 }
             }
         }
