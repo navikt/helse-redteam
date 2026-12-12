@@ -159,7 +159,7 @@ class RedTeamSlackClient(
                     .channel(slackChannel)
                     .text(
                         ":wave: :small_airplane: Red team har blitt oppdatert for $dateString: :thanks: \n" +
-                            team.toPostText() +
+                            team.tekst() +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
                     )
             }
@@ -192,6 +192,8 @@ class RedTeamSlackClient(
     }
 
     override fun updateRedTeamGroup(team: Workday) {
+        // MIDLERTIDIG: lar @redteam være i fred under testen. Revert etter testen.
+        if (!tagg) return
         val slackIDs = team.teams.flatMap { it.redteamMembers }.map { it.slackId }
         val response = client.methods(token).usergroupsUsersUpdate { it.usergroup(userGroup).users(slackIDs) }
         if (!response.isOk) {
