@@ -54,8 +54,6 @@ class RedTeamSlackClient(
     private val slackChannel: String,
     private val tullekanal: String,
     private val userGroup: String,
-    // MIDLERTIDIG: navn i stedet for tagging, så ingen får varsel under testen. Revert etter testen.
-    private val tagg: Boolean = true,
 ) : RedTeamSlack {
     private val client: Slack get() = Slack.getInstance()
 
@@ -102,7 +100,7 @@ class RedTeamSlackClient(
                     .channel(slackChannel)
                     .text(
                         ":wave: :small_airplane: Red team for $dateString:\n" +
-                            team.tekst() +
+                            team.toPostText() +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
                     ).metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to team.date.toString())))
             }
@@ -159,7 +157,7 @@ class RedTeamSlackClient(
                     .channel(slackChannel)
                     .text(
                         ":wave: :small_airplane: Red team har blitt oppdatert for $dateString: :thanks: \n" +
-                            team.tekst() +
+                            team.toPostText() +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
                     )
             }
@@ -192,21 +190,12 @@ class RedTeamSlackClient(
     }
 
     override fun updateRedTeamGroup(team: Workday) {
-        // MIDLERTIDIG: lar @redteam være i fred under testen. Revert etter testen.
-        if (!tagg) return
         val slackIDs = team.teams.flatMap { it.redteamMembers }.map { it.slackId }
         val response = client.methods(token).usergroupsUsersUpdate { it.usergroup(userGroup).users(slackIDs) }
         if (!response.isOk) {
             throw RuntimeException("Error occurred when updating group on slack: ${response.error}")
         }
     }
-
-    private fun Workday.tekst() =
-        if (tagg) {
-            toPostText()
-        } else {
-            teams.joinToString("") { team -> " - ${team.redteamMembers.joinToString { it.name }} (${team.team})\n" }
-        }
 
     private companion object {
         const val MORGENMELDING = "red_team_morgenmelding"

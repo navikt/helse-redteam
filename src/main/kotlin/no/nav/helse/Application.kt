@@ -52,9 +52,6 @@ private const val TULLEKANAL = "C0ASC83FSEL"
 // @redteam
 private const val SLACK_USER_GROUP = "S010U3KQ8LQ"
 
-// MIDLERTIDIG: testkanal for å teste morgenmeldingen i helgen. Revert etter testen.
-private const val TESTKANAL = "C0A0U0C4WGZ"
-
 // #helseytelser-saksbehandler
 private const val INNMELDINGSKANAL = "C014X6VBFPV"
 private val INNMELDINGER_FRA: LocalDate = LocalDate.of(2026, 11, 9)
@@ -76,10 +73,9 @@ suspend fun start() {
     val slackUpdater =
         SlackUpdater(
             Clock.system(ZoneId.of("Europe/Oslo")),
-            RedTeamSlackClient(slackToken, TESTKANAL, TULLEKANAL, SLACK_USER_GROUP, tagg = false),
+            RedTeamSlackClient(slackToken, SLACK_CHANNEL, TULLEKANAL, SLACK_USER_GROUP),
             redTeam,
             Innmeldingsoversikt(SlackInnmeldinger(slackToken, INNMELDINGSKANAL), INNMELDINGER_FRA),
-            postIHelgen = true,
         )
     val mediator = RedteamMediator(slackUpdater, redTeam, bøtte)
     val ktorServer = ktor(mediator)
