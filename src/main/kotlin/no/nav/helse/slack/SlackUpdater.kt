@@ -15,6 +15,8 @@ class SlackUpdater(
     private val slackClient: RedTeamSlack,
     private val redTeam: RedTeam,
     private val innmeldingsoversikt: Innmeldingsoversikt,
+    // MIDLERTIDIG: for å teste i helgen. Revert etter testen.
+    private val postIHelgen: Boolean = false,
 ) {
     private val logger = LoggerFactory.getLogger("red-team-slack-updater")
     private val now get() = LocalDateTime.now(clock)
@@ -41,8 +43,7 @@ class SlackUpdater(
 
     private fun postMorgenmeldingOgOversikt() {
         if (ferdigFor == today || now.hour !in postetimer) return
-        val redTeamForDay = redTeam.teamFor(today)
-        if (redTeamForDay !is Workday) return
+        val redTeamForDay = dagensRedTeam() ?: return
 
         val morgenmelding =
             try {
@@ -55,6 +56,16 @@ class SlackUpdater(
         if (morgenmelding?.harInnmeldingsoversikt == true || postInnmeldingsoversikt(tråd)) {
             ferdigFor = today
         }
+    }
+
+    private fun dagensRedTeam(): Workday? {
+        val dagens = redTeam.teamFor(today)
+        if (dagens is Workday || !postIHelgen) return dagens as? Workday
+        return generateSequence(today) { it.plusDays(1) }
+            .map { redTeam.teamFor(it) }
+            .filterIsInstance<Workday>()
+            .first()
+            .copy(date = today)
     }
 
     // Gruppa oppdateres først, så en feil der ikke gir en morgenmelding som aldri får oppdatert gruppa
