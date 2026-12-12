@@ -41,8 +41,15 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
 
-private const val SLACK_CHANNEL = "team-sas"
-private const val TULLEKANAL = "team-sas-sosialt"
+// Kanaler og grupper angis med ID, ikke navn. Det tåler at de får nytt navn, og conversations.history krever ID.
+
+// #team-sas
+private const val SLACK_CHANNEL = "C0ARHTFUJKU"
+
+// #team-sas-sosialt
+private const val TULLEKANAL = "C0ASC83FSEL"
+
+// @redteam
 private const val SLACK_USER_GROUP = "S010U3KQ8LQ"
 
 // #helseytelser-saksbehandler

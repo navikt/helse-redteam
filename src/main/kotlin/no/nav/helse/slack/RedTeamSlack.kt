@@ -1,18 +1,29 @@
 package no.nav.helse.slack
 
 import com.slack.api.Slack
+import com.slack.api.model.Message
 import no.nav.helse.model.Workday
 import no.nav.helse.slack.RedTeamSlack.Companion.toPostText
 import no.nav.helse.teamDataFromFile
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatterBuilder
 import java.time.temporal.ChronoField
 import java.util.*
 
+/** Dagens morgenmelding slik den ligger i Slack. ts brukes som tråd for oversikten. */
+data class Morgenmelding(
+    val ts: String,
+    val harInnmeldingsoversikt: Boolean,
+)
+
 interface RedTeamSlack {
+    fun finnMorgenmelding(dato: LocalDate): Morgenmelding?
+
     /** @return ts til meldingen, slik at det kan svares i tråden */
     fun postRedTeam(team: Workday): String
 
-    fun postSvarITråd(
+    fun postInnmeldingsoversikt(
         tråd: String,
         tekst: String,
     )
@@ -39,6 +50,41 @@ class RedTeamSlackClient(
 ) : RedTeamSlack {
     private val client: Slack get() = Slack.getInstance()
 
+    // Morgenmeldingen og oversikten merkes med metadata, så appen finner dem igjen uten å huske noe selv
+    override fun finnMorgenmelding(dato: LocalDate): Morgenmelding? {
+        val historikk =
+            client.methods(token).conversationsHistory {
+                it
+                    .channel(slackChannel)
+                    .oldest(dato.atStartOfDay(oslo).toEpochSecond().toString())
+                    .includeAllMetadata(true)
+                    .limit(200)
+            }
+        if (!historikk.isOk) {
+            throw RuntimeException("Error occured when reading slack history: ${historikk.error}")
+        }
+        val morgenmelding =
+            historikk.messages.firstOrNull {
+                it.metadata?.eventType == MORGENMELDING && it.metadata.eventPayload?.get("dato") == dato.toString()
+            } ?: return null
+
+        val tråd =
+            client.methods(token).conversationsReplies {
+                it
+                    .channel(slackChannel)
+                    .ts(morgenmelding.ts)
+                    .includeAllMetadata(true)
+                    .limit(200)
+            }
+        if (!tråd.isOk) {
+            throw RuntimeException("Error occured when reading slack thread: ${tråd.error}")
+        }
+        return Morgenmelding(
+            ts = morgenmelding.ts,
+            harInnmeldingsoversikt = tråd.messages.any { it.metadata?.eventType == INNMELDINGSOVERSIKT },
+        )
+    }
+
     override fun postRedTeam(team: Workday): String {
         val dateString = team.date.format(formatter)
         val response =
@@ -49,7 +95,7 @@ class RedTeamSlackClient(
                         ":wave: :small_airplane: Red team for $dateString:\n" +
                             team.toPostText() +
                             "Red team kan administreres på <https://sykepenger-red-team.ansatt.nav.no|sykepenger-red-team.ansatt.nav.no>",
-                    )
+                    ).metadata(Message.Metadata(MORGENMELDING, mapOf("dato" to team.date.toString())))
             }
 
         if (!response.isOk) {
@@ -58,7 +104,7 @@ class RedTeamSlackClient(
         return response.ts
     }
 
-    override fun postSvarITråd(
+    override fun postInnmeldingsoversikt(
         tråd: String,
         tekst: String,
     ) {
@@ -70,6 +116,7 @@ class RedTeamSlackClient(
                     .text(tekst)
                     .unfurlLinks(false)
                     .unfurlMedia(false)
+                    .metadata(Message.Metadata(INNMELDINGSOVERSIKT, mapOf("tråd" to tråd)))
             }
         if (!response.isOk) {
             throw RuntimeException("Error occured when posting to slack: ${response.error}")
@@ -125,6 +172,9 @@ class RedTeamSlackClient(
     }
 
     private companion object {
+        const val MORGENMELDING = "red_team_morgenmelding"
+        const val INNMELDINGSOVERSIKT = "red_team_innmeldingsoversikt"
+        val oslo: ZoneId = ZoneId.of("Europe/Oslo")
         val formatter =
             DateTimeFormatterBuilder()
                 .appendText(ChronoField.DAY_OF_MONTH)

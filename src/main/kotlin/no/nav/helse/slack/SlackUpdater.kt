@@ -1,7 +1,6 @@
 package no.nav.helse.slack
 
 import no.nav.helse.innmeldinger.Innmeldingsoversikt
-import no.nav.helse.model.Day
 import no.nav.helse.model.RedTeam
 import no.nav.helse.model.Workday
 import org.slf4j.LoggerFactory
@@ -20,14 +19,11 @@ class SlackUpdater(
     private val logger = LoggerFactory.getLogger("red-team-slack-updater")
     private val now get() = LocalDateTime.now(clock)
     private val today get() = now.toLocalDate()
-    private val postTime = 8
+    private val postetimer = 8 until 16
     private val tulletidsrommet = LocalTime.of(8, 30)..LocalTime.of(9, 30)
-    private var lastPosted =
-        if (now.hour < 8) {
-            today.minusDays(1)
-        } else {
-            today
-        }
+
+    // Bare for å slippe å spørre Slack hvert tiende minutt resten av dagen. Slack er fasiten.
+    private var ferdigFor: LocalDate? = null
     private var tulleLock = false
 
     fun handleOverride(overrideDate: LocalDate) {
@@ -39,49 +35,51 @@ class SlackUpdater(
     }
 
     fun update() {
-        val redTeamForDay = redTeam.teamFor(today)
-        if (skalPoste(redTeamForDay)) {
-            redTeamForDay as Workday
-            try {
-                val tråd = slackClient.postRedTeam(redTeamForDay)
-                logger.info("Today's red team has been posted to slack")
-                slackClient.updateRedTeamGroup(redTeamForDay)
-                logger.info("Today's red team has been updated in the slack user group")
-
-                lastPosted = today
-                postInnmeldingsoversikt(tråd)
-            } catch (e: Exception) {
-                logger.error("Error occurred attempting to use slack API", e)
-            }
-        }
+        postMorgenmeldingOgOversikt()
         tulle()
     }
 
-    // Egen feilhåndtering, så en feil her ikke stopper morgenmeldingen eller gruppeoppdateringen
-    private fun postInnmeldingsoversikt(tråd: String) {
-        try {
-            slackClient.postSvarITråd(tråd, innmeldingsoversikt.lag(clock.instant()))
-            logger.info("Oversikten over innmeldinger er postet i tråden til dagens red team")
-        } catch (e: Exception) {
-            logger.error("Klarte ikke å poste oversikten over innmeldinger", e)
+    private fun postMorgenmeldingOgOversikt() {
+        if (ferdigFor == today || now.hour !in postetimer) return
+        val redTeamForDay = redTeam.teamFor(today)
+        if (redTeamForDay !is Workday) return
+
+        val morgenmelding =
+            try {
+                slackClient.finnMorgenmelding(today)
+            } catch (e: Exception) {
+                logger.error("Klarte ikke å se etter dagens morgenmelding i Slack", e)
+                return
+            }
+        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return
+        if (morgenmelding?.harInnmeldingsoversikt == true || postInnmeldingsoversikt(tråd)) {
+            ferdigFor = today
         }
     }
 
-    private fun skalPoste(redTeamForDay: Day): Boolean {
-        if (lastPosted >= today) {
-            logger.info("Poster ikke, forrige gang: $lastPosted")
-            return false
+    // Gruppa oppdateres først, så en feil der ikke gir en morgenmelding som aldri får oppdatert gruppa
+    private fun postMorgenmelding(redTeamForDay: Workday): String? =
+        try {
+            slackClient.updateRedTeamGroup(redTeamForDay)
+            logger.info("Today's red team has been updated in the slack user group")
+            slackClient.postRedTeam(redTeamForDay).also {
+                logger.info("Today's red team has been posted to slack")
+            }
+        } catch (e: Exception) {
+            logger.error("Error occurred attempting to use slack API", e)
+            null
         }
-        if (now.hour != postTime) {
-            logger.info("Poster ikke, ${now.hour} er utenfor tidsvindu (som er $postTime)")
-            return false
+
+    // Egen feilhåndtering, så en feil her ikke stopper morgenmeldingen eller gruppeoppdateringen
+    private fun postInnmeldingsoversikt(tråd: String): Boolean =
+        try {
+            slackClient.postInnmeldingsoversikt(tråd, innmeldingsoversikt.lag(clock.instant()))
+            logger.info("Oversikten over innmeldinger er postet i tråden til dagens red team")
+            true
+        } catch (e: Exception) {
+            logger.error("Klarte ikke å poste oversikten over innmeldinger", e)
+            false
         }
-        if (redTeamForDay !is Workday) {
-            logger.info("Poster ikke, $redTeamForDay != arbeidsdag")
-            return false
-        }
-        return true
-    }
 
     private fun erITulletidsrommet() = now.dayOfWeek == DayOfWeek.FRIDAY && now.toLocalTime() in tulletidsrommet
 
