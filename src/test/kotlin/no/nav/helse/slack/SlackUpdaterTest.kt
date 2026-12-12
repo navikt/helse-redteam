@@ -48,7 +48,6 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
 
         assertEquals(listOf(slack.oversiktTs(DESEMBER_27) to oversikt.lag(testklokke.instant())), slack.oppdateringer)
         assertEquals(1, slack.oversikter.size)
-        assertEquals(1, slack.søkEtterMorgenmelding)
     }
 
     @Test
@@ -69,12 +68,10 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
     @Test
     fun `poster oversikten på nytt når den er slettet`() {
         val slack = FakeRedTeamSlack()
-        val kilde = FakeInnmeldingskilde()
-        val updater = SlackUpdater(MutableClock(tidspunkt(8, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt(kilde))
+        val updater = SlackUpdater(MutableClock(tidspunkt(8, 27, 12)), slack, redTeam(), lagInnmeldingsoversikt())
         updater.update()
 
         slack.slettOversikter()
-        kilde.innmeldinger = listOf(innmelding())
         updater.update()
         updater.update()
 
@@ -208,6 +205,16 @@ internal class SlackUpdaterTest : AbstractRedTeamTest() {
     }
 
     @Test
+    fun `override på en fridag oppdaterer ikke gruppa`() {
+        val slack = FakeRedTeamSlack()
+        val updater = SlackUpdater(MutableClock(tidspunkt(10, 24, 12)), slack, redTeam(), lagInnmeldingsoversikt())
+
+        updater.handleOverride(LocalDate.of(2022, 12, 24))
+
+        assertEquals(0, slack.gruppeoppdateringer)
+    }
+
+    @Test
     fun `lager riktig tekst for posting til slack`() {
         val dato = START_DATE.plusDays(2)
         val etRedTeam = redTeam()
@@ -254,7 +261,7 @@ private class FakeRedTeamSlack(
 
     fun oversiktTs(dato: LocalDate) = "ts-oversikt-$dato"
 
-    fun slettOversikter() = kanal.replaceAll { _, melding -> melding.copy(innmeldingsoversikt = null) }
+    fun slettOversikter() = kanal.replaceAll { _, melding -> melding.copy(innmeldingsoversiktTs = null) }
 
     override fun finnMorgenmelding(dato: LocalDate): Morgenmelding? {
         søkEtterMorgenmelding++
@@ -264,7 +271,7 @@ private class FakeRedTeamSlack(
 
     override fun postRedTeam(team: Workday): String {
         postedeMorgenmeldinger += team.date
-        kanal[team.date] = Morgenmelding(ts(team.date), innmeldingsoversikt = null)
+        kanal[team.date] = Morgenmelding(ts(team.date), innmeldingsoversiktTs = null)
         return ts(team.date)
     }
 
@@ -274,7 +281,7 @@ private class FakeRedTeamSlack(
     ): String {
         oversikter += tråd to tekst
         val dato = kanal.entries.single { it.value.ts == tråd }.key
-        kanal[dato] = kanal.getValue(dato).copy(innmeldingsoversikt = oversiktTs(dato))
+        kanal[dato] = kanal.getValue(dato).copy(innmeldingsoversiktTs = oversiktTs(dato))
         return oversiktTs(dato)
     }
 
@@ -282,7 +289,7 @@ private class FakeRedTeamSlack(
         ts: String,
         tekst: String,
     ) {
-        if (kanal.values.none { it.innmeldingsoversikt == ts }) throw RuntimeException("message_not_found")
+        if (kanal.values.none { it.innmeldingsoversiktTs == ts }) throw RuntimeException("message_not_found")
         oppdateringer += ts to tekst
     }
 

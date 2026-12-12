@@ -24,22 +24,21 @@ class SlackUpdater(
     private val postetimer = 8 until 16
     private val tulletidsrommet = LocalTime.of(8, 30)..LocalTime.of(9, 30)
 
-    // Dagens oversikt, så appen slipper å lete i Slack hvert minutt. Slack er fasiten etter en omstart.
-    private var oversikt: Oversikt? = null
+    // Siste tekst i oversikten, så den bare redigeres når innholdet er endret
+    private var sistPostet: Oversikt? = null
 
     private data class Oversikt(
-        val dato: LocalDate,
         val ts: String,
-        val tekst: String?,
+        val tekst: String,
     )
 
     private var tulleLock = false
 
     fun handleOverride(overrideDate: LocalDate) {
         if (overrideDate != today) return
-        slackClient.updateRedTeamGroup(redTeam.teamFor(today) as Workday)
         val redTeamForDay = redTeam.teamFor(today)
         if (redTeamForDay !is Workday) return
+        slackClient.updateRedTeamGroup(redTeamForDay)
         slackClient.postRedTeamOverride(redTeamForDay)
     }
 
@@ -48,24 +47,24 @@ class SlackUpdater(
         tulle()
     }
 
+    // Ser i Slack hver gang, så en slettet oversikt blir postet på nytt med en gang
     private fun postMorgenmeldingOgOversikt() {
         if (now.hour !in postetimer) return
         val redTeamForDay = dagensRedTeam() ?: return
-        val dagens = oversikt?.takeIf { it.dato == today }
-        oversikt = if (dagens == null) finnEllerPostOversikt(redTeamForDay) else oppdater(dagens)
-    }
-
-    private fun finnEllerPostOversikt(redTeamForDay: Workday): Oversikt? {
         val morgenmelding =
             try {
                 slackClient.finnMorgenmelding(today)
             } catch (e: Exception) {
                 logger.error("Klarte ikke å se etter dagens morgenmelding i Slack", e)
-                return null
+                return
             }
-        morgenmelding?.innmeldingsoversikt?.let { return Oversikt(today, it, tekst = null) }
-        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return null
-        return postInnmeldingsoversikt(tråd)
+        val oversiktTs = morgenmelding?.innmeldingsoversiktTs
+        if (oversiktTs != null) {
+            oppdater(oversiktTs)
+            return
+        }
+        val tråd = morgenmelding?.ts ?: postMorgenmelding(redTeamForDay) ?: return
+        postInnmeldingsoversikt(tråd)
     }
 
     private fun dagensRedTeam(): Workday? {
@@ -92,30 +91,28 @@ class SlackUpdater(
         }
 
     // Egen feilhåndtering, så en feil her ikke stopper morgenmeldingen eller gruppeoppdateringen
-    private fun postInnmeldingsoversikt(tråd: String): Oversikt? =
+    private fun postInnmeldingsoversikt(tråd: String) {
         try {
             val tekst = innmeldingsoversikt.lag(clock.instant())
-            val ts = slackClient.postInnmeldingsoversikt(tråd, tekst)
+            val ts = slackClient.postInnmeldingsoversikt(tråd = tråd, tekst = tekst)
+            sistPostet = Oversikt(ts, tekst)
             logger.info("Oversikten over innmeldinger er postet i tråden til dagens red team")
-            Oversikt(today, ts, tekst)
         } catch (e: Exception) {
             logger.error("Klarte ikke å poste oversikten over innmeldinger", e)
-            null
         }
+    }
 
-    // Ved feil glemmes oversikten, så appen ser etter den i Slack igjen og poster den på nytt hvis den er slettet
-    private fun oppdater(dagens: Oversikt): Oversikt? =
+    private fun oppdater(ts: String) {
         try {
             val tekst = innmeldingsoversikt.lag(clock.instant())
-            if (tekst != dagens.tekst) {
-                slackClient.oppdaterInnmeldingsoversikt(dagens.ts, tekst)
-                logger.info("Oversikten over innmeldinger er oppdatert")
-            }
-            dagens.copy(tekst = tekst)
+            if (sistPostet == Oversikt(ts, tekst)) return
+            slackClient.oppdaterInnmeldingsoversikt(ts = ts, tekst = tekst)
+            sistPostet = Oversikt(ts, tekst)
+            logger.info("Oversikten over innmeldinger er oppdatert")
         } catch (e: Exception) {
             logger.error("Klarte ikke å oppdatere oversikten over innmeldinger", e)
-            null
         }
+    }
 
     private fun erITulletidsrommet() = now.dayOfWeek == DayOfWeek.FRIDAY && now.toLocalTime() in tulletidsrommet
 

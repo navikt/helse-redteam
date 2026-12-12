@@ -15,7 +15,7 @@ import java.util.*
 data class Morgenmelding(
     val ts: String,
     /** ts til oversikten i tråden, hvis den er postet */
-    val innmeldingsoversikt: String?,
+    val innmeldingsoversiktTs: String?,
 )
 
 interface RedTeamSlack {
@@ -90,7 +90,7 @@ class RedTeamSlackClient(
         }
         return Morgenmelding(
             ts = morgenmelding.ts,
-            innmeldingsoversikt = tråd.messages.firstOrNull { it.metadata?.eventType == INNMELDINGSOVERSIKT }?.ts,
+            innmeldingsoversiktTs = tråd.messages.firstOrNull { it.metadata?.eventType == INNMELDINGSOVERSIKT }?.ts,
         )
     }
 
